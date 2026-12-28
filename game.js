@@ -15,7 +15,30 @@ const origin={x:180,y:454};function vector(x,y){let dx=x-origin.x,dy=Math.min(-2
 function slot(t){let a=t.hit?neighbors(t.hit.r,t.hit.c):Array.from({length:10},(_,c)=>[0,c]);return a.filter(([r,c])=>!grid.has(key(r,c))).sort((a,b)=>{let p=pos(...a),q=pos(...b);return Math.hypot(p.x-t.x,p.y-t.y)-Math.hypot(q.x-t.x,q.y-t.y)})[0]}
 function fire(v){if(!playing||paused||flight)return;let t=trace(v);flight={t,start:performance.now(),color:current,duration:Math.max(130,t.points.length*13)};shots--;sound();aim=null;hintPath=null;hud()}
 function remove(keys){let i=0;for(let k of keys){let b=grid.get(k);if(!b)continue;grid.delete(k);if(b.type)got[b.type]=(got[b.type]||0)+1;particles.push({...pos(b.r,b.c),color:b.color,asset:b.asset,start:performance.now()+Math.min(i,8)*25});sound(true,Math.min(i++,8)*.025)}}function land(f){let s=slot(f.t);if(!s){finish(false);return}let [r,c]=s,b={r,c,color:f.color};grid.set(key(r,c),b);let group=flood([b],a=>a.color===b.color);if(group.size>=3){remove(group);let attached=flood([...grid.values()].filter(a=>a.r===0),()=>true);remove([...grid.keys()].filter(k=>!attached.has(k)))}if(!grid.size)got.Clear=1;let won=Object.entries(goals).every(([t,n])=>(got[t]||0)>=n);current=next;if(![...grid.values()].some(b=>b.color===current))current=chooseColor();next=chooseColor();hud();if(won||shots<=0||[...grid.values()].some(b=>b.r>=11)){finish(won);return}if(demo){demo=null;$('tip').textContent='Your turn! Tap your ESSA friend for a hint.';setTimeout(()=>{$('tip').textContent=''},3500)}}
-function hint(){if(!playing||paused||flight||demo)return;let best=null;for(let deg=-75;deg<=75;deg+=2){let a=deg*Math.PI/180,v={vx:Math.sin(a),vy:-Math.cos(a)},t=trace(v),s=slot(t);if(!s)continue;let [r,c]=s,b={r,c,color:current},g=flood([b],x=>x.color===current),score=g.size;if(!best||score>best.score)best={t,score}}if(best){hintPath=best.t.points;hintUntil=performance.now()+5000;$('tip').textContent=best.score>=3?'Try aiming along this line!':'Try this shot, or swap bubbles.'}}
+let bulbTimer;function hint(){
+ if(!playing||paused||flight||demo||!grid.size)return;
+ let seen=new Set(),best=null;
+ for(let b of grid.values()){
+  if(seen.has(key(b.r,b.c)))continue;
+  let group=flood([b],x=>x.color===b.color);
+  for(let k of group)seen.add(k);
+  let targets=[...group].filter(k=>{let t=grid.get(k).type;return t&&goals[t]>(got[t]||0)}).length;
+  let score=group.size+targets*2;
+  if(!best||score>best.score)best={group,score};
+ }
+ if(!best)return;
+ $('friend').classList.add('hint-active');clearTimeout(bulbTimer);bulbTimer=setTimeout(()=>$('friend').classList.remove('hint-active'),1800);
+ aim=null;hintPath=null;hintUntil=0;
+ remove(best.group);
+ let attached=flood([...grid.values()].filter(b=>b.r===0),()=>true);
+ remove([...grid.keys()].filter(k=>!attached.has(k)));
+ if(!grid.size)got.Clear=1;
+ let colors=new Set([...grid.values()].map(b=>b.color));
+ if(!colors.has(current))current=chooseColor();if(!colors.has(next))next=chooseColor();
+ hud();$('tip').textContent='Your ESSA popped a group for you!';
+ let e=epoch;setTimeout(()=>{if(epoch===e&&$('tip').textContent==='Your ESSA popped a group for you!')$('tip').textContent=''},1800);
+ if(Object.entries(goals).every(([t,n])=>(got[t]||0)>=n))finish(true);
+}
 function pointer(e){let b=C.getBoundingClientRect(),scale=Math.min(b.width/W,b.height/H);return {x:(e.clientX-b.left-(b.width-W*scale)/2)/scale,y:(e.clientY-b.top-(b.height-H*scale)/2)/scale}}C.onpointerdown=e=>{if(!playing||paused||flight||demo)return;C.setPointerCapture(e.pointerId);let p=pointer(e);aim=vector(p.x,p.y)};C.onpointermove=e=>{if(aim){let p=pointer(e);aim=vector(p.x,p.y)}};C.onpointerup=e=>{if(aim){let p=pointer(e);fire(vector(p.x,p.y))}};C.onpointercancel=()=>aim=null;
 function bubble(x,y,color,asset,alpha=1,rad=R){ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,rad-1,0,Math.PI*2);ctx.fillStyle=palette[color];ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#163e47';ctx.stroke();ctx.fillStyle='#ffffffaa';ctx.beginPath();ctx.ellipse(x-rad*.3,y-rad*.38,rad*.27,rad*.13,-.4,0,Math.PI*2);ctx.fill();if(asset){let i=img(asset);if(i.complete&&i.naturalWidth){let k=Math.min(rad*1.55/i.naturalWidth,rad*1.55/i.naturalHeight);ctx.drawImage(i,x-i.naturalWidth*k/2,y-i.naturalHeight*k/2,i.naturalWidth*k,i.naturalHeight*k)}}ctx.globalAlpha=1}
 function draw(now){requestAnimationFrame(draw);if($('game').hidden)return;ctx.clearRect(0,0,W,H);for(let b of grid.values()){let p=pos(b.r,b.c);bubble(p.x,p.y,b.color,b.asset)}if(!paused&&demo&&!flight&&now>demo.start+1100){fire(vector(demo.x,demo.y))}if(flight){let f=flight,t=Math.min(1,(now-f.start)/f.duration),p=f.t.points[Math.min(f.t.points.length-1,Math.floor(t*f.t.points.length))]||origin;bubble(p.x,p.y,f.color);if(t>=1&&!paused){flight=null;land(f)}}else bubble(origin.x,origin.y,current);let line=aim?trace(aim).points:demo&&!flight?trace(vector(demo.x,demo.y)).points:now<hintUntil?hintPath:null;if(line){ctx.fillStyle='#fff';for(let p of line){ctx.beginPath();ctx.arc(p.x,p.y,2.6,0,Math.PI*2);ctx.fill()}}if(demo&&!flight){let t=Math.max(0,Math.min(1,(now-demo.start)/1000));ctx.font='32px sans-serif';ctx.fillText('☝🏻',origin.x+(demo.x-origin.x)*t-12,origin.y+(demo.y-origin.y)*t+20)}particles=particles.filter(p=>now-p.start<500);for(let p of particles){let t=Math.max(0,(now-p.start)/500);if(p.asset)bubble(p.x,p.y+t*65,p.color,p.asset,1-t,R);else{ctx.globalAlpha=1-t;ctx.strokeStyle=palette[p.color];ctx.lineWidth=4;ctx.beginPath();ctx.arc(p.x,p.y,R*(1+t),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}}}requestAnimationFrame(draw);
