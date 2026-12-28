@@ -1,0 +1,2 @@
+# PlushyzSort
+Upload all contents to the repository root and enable GitHub Pages. No build step or server required. Original assets are preserved; sprites are optimized copies. Map images are used only on the selection screen. The game uses localStorage and JSON backups. Fullscreen requires a supported browser and user gesture. Service worker caches game assets; change the cache version when releasing future updates. The World button uses https://raisingfloofz.github.io/ESSAzLife-World/ (adjust in game.js if needed). Browser/device playtesting is recommended before release.
